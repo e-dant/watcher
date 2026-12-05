@@ -89,9 +89,9 @@ public:
 
   std::filesystem::path path_name{};
 
-  enum effect_type effect_type{};
+  enum effect_type effect_type {};
 
-  enum path_type path_type{};
+  enum path_type path_type {};
 
   long long effect_time{std::chrono::duration_cast<Nanos>(
                           TimePoint{Clock::now()}.time_since_epoch())
@@ -132,9 +132,8 @@ public:
     this->effect_type = from.effect_type;
     this->path_type = from.path_type;
     this->effect_time = from.effect_time;
-    this->associated = from.associated
-                     ? std::make_unique<event>(*from.associated)
-                     : nullptr;
+    this->associated =
+      from.associated ? std::make_unique<event>(*from.associated) : nullptr;
     return *this;
   };
 
@@ -150,9 +149,7 @@ public:
   }
 
   inline friend auto operator!=(event const& l, event const& r) noexcept -> bool
-  {
-    return ! (l == r);
-  }
+  { return ! (l == r); }
 };
 
 } /*  namespace watcher */
@@ -464,11 +461,10 @@ public:
   }
 
   inline auto state() const noexcept -> state
-  {
-    return this->is.load(std::memory_order_acquire);
-  }
+  { return this->is.load(std::memory_order_acquire); }
 
-  inline ~semabin() noexcept {
+  inline ~semabin() noexcept
+  {
     this->release();
     dispatch_release(this->sem);
   }
@@ -585,8 +581,7 @@ inline auto event_recv_one(ContextData& ctx, char const* path, unsigned flags)
   }
   if (flags & fsev_flag_effect_remove) {
     auto at = ctx.seen_created_paths->find(path);
-    if (at != ctx.seen_created_paths->end())
-      ctx.seen_created_paths->erase(at);
+    if (at != ctx.seen_created_paths->end()) ctx.seen_created_paths->erase(at);
     ctx.callback({path, ety::destroy, pt});
   }
   if (flags & fsev_flag_effect_modify) {
@@ -627,7 +622,8 @@ inline auto event_recv_one(ContextData& ctx, char const* path, unsigned flags)
         {   path, ety::rename, pt}
       });
       ctx.last_rename_path->clear();
-    } else {
+    }
+    else {
       *ctx.last_rename_path = path;
       auto at = ctx.seen_created_paths->find(path);
       if (at != ctx.seen_created_paths->end())
@@ -785,8 +781,8 @@ inline auto wait(semabin const& sb)
     produces a warning. Releasing seems safer than not, so
     we'll do that.
 */
-inline auto
-close_event_stream(FSEventStreamRef stream, ContextData& ctx) -> bool
+inline auto close_event_stream(FSEventStreamRef stream, ContextData& ctx)
+  -> bool
 {
   if (! stream) return false;
   auto _ = std::scoped_lock{*ctx.mtx};
@@ -1140,8 +1136,8 @@ inline auto make_sysres = [](
     character string to the event's directory entry
     after the file handle to the directory.
     Confusing, right? */
-inline auto
-pathof(fanotify_event_metadata const* const mtd, int* ec) -> std::string
+inline auto pathof(fanotify_event_metadata const* const mtd, int* ec)
+  -> std::string
 {
   constexpr size_t path_ulim = PATH_MAX - sizeof('\0');
   constexpr int ofl = O_RDONLY | O_CLOEXEC | O_PATH;
@@ -1223,7 +1219,7 @@ parse_ev(fanotify_event_metadata const* const m, size_t read_len, int* ec)
        : ! n                        ? (*ec = 2, one(m))
        : isfromto(m->mask, n->mask) ? assoc(m, n)
        : isfromto(n->mask, m->mask) ? assoc(n, m)
-       : (*ec = 2, one(m));
+                                    : (*ec = 2, one(m));
 }
 
 inline auto is_newdir = [](::wtr::watcher::event const& ev) -> bool
@@ -1284,10 +1280,13 @@ inline auto do_ev_recv = [](auto const& cb, sysres& sr) -> result
         auto r = parse_ev(mtd, read_len, &ec);
         if (ec < 0) return result::w_sys_bad_fd;
         if (is_newdir(r.ev))
-          walkdir_do(r.ev.path_name.c_str(), [&](auto dir) {
-            do_mark(dir, sr.ke.fd, cb);
-            cb({dir, r.ev.effect_type, r.ev.path_type});
-          });
+          walkdir_do(
+            r.ev.path_name.c_str(),
+            [&](auto dir)
+            {
+              do_mark(dir, sr.ke.fd, cb);
+              cb({dir, r.ev.effect_type, r.ev.path_type});
+            });
         else if (ec == 0)
           cb(r.ev);
         mtd = r.next;
@@ -1435,8 +1434,12 @@ inline auto update_path_maps_on_rename =
   }
 };
 
-inline auto do_mark =
-  [](char const* const dirpath, int dirfd, auto& wd_to_p, auto& p_to_wd, auto const& cb) -> result
+inline auto do_mark = [](
+                        char const* const dirpath,
+                        int dirfd,
+                        auto& wd_to_p,
+                        auto& p_to_wd,
+                        auto const& cb) -> result
 {
   auto e = result::w_sys_not_watched;
   char real[PATH_MAX];
@@ -1447,7 +1450,8 @@ inline auto do_mark =
     wd_to_p.emplace(wd, real);
     p_to_wd.emplace(real, wd);
     return result::complete;
-  } else
+  }
+  else
     return send_msg(e, dirpath, cb), e;
 };
 
@@ -1464,12 +1468,17 @@ inline auto make_sysres = [](
     return in_fd;
   };
 
-  auto make_path_maps = [&](result* ok, int in_fd) -> std::tuple<std::unordered_map<int, std::filesystem::path>, std::unordered_map<std::string, int>>
+  auto make_path_maps =
+    [&](result* ok, int in_fd) -> std::tuple<
+                                 std::unordered_map<int, std::filesystem::path>,
+                                 std::unordered_map<std::string, int>>
   {
     auto wd_to_p = std::unordered_map<int, std::filesystem::path>{};
     auto p_to_wd = std::unordered_map<std::string, int>{};
     if (*ok >= result::e) return {wd_to_p, p_to_wd};
-    walkdir_do(base_path, [&](auto dir) { do_mark(dir, in_fd, wd_to_p, p_to_wd, cb); });
+    walkdir_do(
+      base_path,
+      [&](auto dir) { do_mark(dir, in_fd, wd_to_p, p_to_wd, cb); });
     if (wd_to_p.empty() || p_to_wd.empty()) *ok = result::e_self_noent;
     return {std::move(wd_to_p), std::move(p_to_wd)};
   };
@@ -1546,11 +1555,17 @@ inline auto parse_ev = [](
   auto next = peek(in, tail);
   /* Non-associated events require no special handling */
   if (! in->cookie)
-    return parsed{{path, et, pt}, next};
+    return parsed{
+      {path, et, pt},
+      next
+    };
   /* Fast path for adjacent rename events */
   if ((in->mask & IN_MOVED_FROM) && next && (next->mask & IN_MOVED_TO)) {
     update_path_maps_on_rename(ke, path, pathof(next));
-    return parsed{{{path, et, pt}, {pathof(next), et, pt}}, peek(next, tail)};
+    return parsed{
+      {{path, et, pt}, {pathof(next), et, pt}},
+      peek(next, tail)
+    };
   }
   /* Try to *take* an associated event from `fae` */
   for (int i = 0; i < fae::idx_ulim; i++) {
@@ -1558,20 +1573,29 @@ inline auto parse_ev = [](
       ke.fae.idx_rm = i;
       ke.fae.evs[i].cookie = 0;
       update_path_maps_on_rename(ke, ke.fae.evs[i].ev.path_name, path);
-      return {{ke.fae.evs[i].ev, {path, et, pt}}, next};
+      return {
+        {ke.fae.evs[i].ev, {path, et, pt}},
+        next
+      };
     }
   }
   /* Partial rename events are inferred if the MOVED_FROM
      half of the event is not adjacent nor previously seen
      in the associated event buffer. */
   if (in->mask & IN_MOVED_TO)
-    return {{{"", et, pt}, {path, et, pt}}, next, parsed::err_partial};
+    return {
+      {{"", et, pt}, {path, et, pt}},
+      next,
+      parsed::err_partial
+    };
   /* Otherwise, save the current event (MOVED_FROM) for later */
-  auto err = ke.fae.evs[ke.fae.idx_rm].cookie != 0
-           ? parsed::err_overflow
-           : parsed::err_pending;
+  auto err = ke.fae.evs[ke.fae.idx_rm].cookie != 0 ? parsed::err_overflow
+                                                   : parsed::err_pending;
   auto last_ev = ke.fae.evs[ke.fae.idx_rm].ev;
-  ke.fae.evs[ke.fae.idx_rm] = {{path, et, pt}, in->cookie};
+  ke.fae.evs[ke.fae.idx_rm] = {
+    {path, et, pt},
+    in->cookie
+  };
   ke.fae.idx_rm = (ke.fae.idx_rm + 1) % fae::idx_ulim;
   return {last_ev, next, err};
 };
@@ -1715,12 +1739,18 @@ inline auto do_ev_recv = [](auto const& cb, sysres& sr) -> result
         if (parsed.err & parsed::err_overflow)
           send_msg(result::w_self_q_overflow, parsed.ev.path_name.c_str(), cb);
         if (parsed.err & parsed::err_partial)
-          send_msg(result::w_sys_partial, parsed.ev.associated->path_name.c_str(), cb);
+          send_msg(
+            result::w_sys_partial,
+            parsed.ev.associated->path_name.c_str(),
+            cb);
         if (msk & IN_ISDIR && msk & IN_CREATE)
-          walkdir_do(parsed.ev.path_name.c_str(), [&](auto dir) {
-            do_mark(dir, sr.ke.fd, sr.ke.wd_to_p, sr.ke.p_to_wd, cb);
-            cb({dir, parsed.ev.effect_type, parsed.ev.path_type});
-          });
+          walkdir_do(
+            parsed.ev.path_name.c_str(),
+            [&](auto dir)
+            {
+              do_mark(dir, sr.ke.fd, sr.ke.wd_to_p, sr.ke.p_to_wd, cb);
+              cb({dir, parsed.ev.effect_type, parsed.ev.path_type});
+            });
         else if (! (parsed.err & parsed::err_pending))
           cb(parsed.ev);
         in_ev_next = parsed.next;
@@ -1831,6 +1861,7 @@ inline auto watch =
 #include <chrono>
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <windows.h>
@@ -1859,7 +1890,8 @@ public:
   DWORD event_buf_len_ready = 0;
   /*  Cache path types for destroy events, since the path no longer
       exists when we receive the destroy notification. */
-  std::unordered_map<std::string, enum ::wtr::watcher::event::path_type> path_type_cache;
+  std::unordered_map<std::string, enum ::wtr::watcher::event::path_type>
+    path_type_cache;
 
   watch_event_proxy(std::filesystem::path const& path) noexcept
       : path{path}
@@ -1896,9 +1928,7 @@ public:
 };
 
 inline auto has_event(watch_event_proxy& w) noexcept -> bool
-{
-  return w.event_buf_len_ready != 0;
-}
+{ return w.event_buf_len_ready != 0; }
 
 inline auto do_event_recv(
   watch_event_proxy& w,
@@ -1915,12 +1945,9 @@ inline auto do_event_recv(
     true,
     /*  We ignore "access-only"/timestamp-only changes, and so the flag
         FILE_NOTIFY_CHANGE_LAST_WRITE is intentionally excluded. */
-    FILE_NOTIFY_CHANGE_SECURITY
-      | FILE_NOTIFY_CHANGE_CREATION
-      | FILE_NOTIFY_CHANGE_SIZE
-      | FILE_NOTIFY_CHANGE_ATTRIBUTES
-      | FILE_NOTIFY_CHANGE_DIR_NAME
-      | FILE_NOTIFY_CHANGE_FILE_NAME,
+    FILE_NOTIFY_CHANGE_SECURITY | FILE_NOTIFY_CHANGE_CREATION
+      | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_ATTRIBUTES
+      | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_FILE_NAME,
     &bytes_returned,
     &w.event_overlap,
     nullptr);
@@ -1933,10 +1960,10 @@ inline auto do_event_recv(
     return true;
   }
   else {
-    callback({
-      "e/sys/read",
-      ::wtr::event::effect_type::other,
-      ::wtr::event::path_type::watcher});
+    callback(
+      {"e/sys/read",
+       ::wtr::event::effect_type::other,
+       ::wtr::event::path_type::watcher});
     return false;
   }
 }
@@ -2006,7 +2033,9 @@ inline auto do_event_send(
         /*  For destroy events and rename-old events, the path no longer exists
             at its original location, so we look up the type from our cache
             (populated on create/modify events). */
-        if (buf->Action == FILE_ACTION_REMOVED || buf->Action == FILE_ACTION_RENAMED_OLD_NAME) {
+        if (
+          buf->Action == FILE_ACTION_REMOVED
+          || buf->Action == FILE_ACTION_RENAMED_OLD_NAME) {
           auto it = w.path_type_cache.find(path_key);
           if (it != w.path_type_cache.end()) {
             auto cached_type = it->second;
@@ -2015,18 +2044,18 @@ inline auto do_event_send(
           }
         }
         /*  For existing paths, check the filesystem and cache the result. */
-        try {
-          auto type = std::filesystem::is_directory(path_name)
-                      ? event::path_type::dir
-                      : event::path_type::file;
-          if (buf->Action == FILE_ACTION_ADDED || buf->Action == FILE_ACTION_MODIFIED
-              || buf->Action == FILE_ACTION_RENAMED_NEW_NAME) {
-            w.path_type_cache[path_key] = type;
-          }
-          return type;
-        } catch (...) {
-          return event::path_type::other;
+        std::error_code ec;
+        auto type = std::filesystem::is_directory(path_name, ec)
+                    ? event::path_type::dir
+                    : event::path_type::file;
+        if (ec) return event::path_type::other;
+        if (
+          buf->Action == FILE_ACTION_ADDED
+          || buf->Action == FILE_ACTION_MODIFIED
+          || buf->Action == FILE_ACTION_RENAMED_NEW_NAME) {
+          w.path_type_cache[path_key] = type;
         }
+        return type;
       }();
 
       if (buf->Action == FILE_ACTION_RENAMED_OLD_NAME) {
@@ -2101,7 +2130,8 @@ inline auto watch(
       - Only support the C++ standard library */
 
 #ifndef WATER_WATCHER_USE_WARTHOG
-#if ! defined(__linux__) && ! defined(__ANDROID_API__) && ! defined(__APPLE__)  && ! defined(_WIN32)
+#if ! defined(__linux__) && ! defined(__ANDROID_API__) && ! defined(__APPLE__) \
+  && ! defined(_WIN32)
 #define WATER_WATCHER_USE_WARTHOG 1
 #else
 #define WATER_WATCHER_USE_WARTHOG 0
@@ -2140,15 +2170,13 @@ inline bool scan(
   ::wtr::watcher::event::callback const& callback,
   bucket_type& bucket) noexcept
 {
-  auto bucket_contains = [&](std::filesystem::path const& p) {
-    return bucket.find(p) != bucket.end();
-  };
+  auto bucket_contains = [&](std::filesystem::path const& p)
+  { return bucket.find(p) != bucket.end(); };
   /*  - Scans a (single) file for changes.
       - Updates our bucket to match the changes.
       - Calls `send_event` when changes happen.
       - Returns false if the file cannot be scanned. */
-  auto scan_file =
-    [&](std::filesystem::path const& file) -> bool
+  auto scan_file = [&](std::filesystem::path const& file) -> bool
   {
     using namespace ::wtr::watcher;
     using namespace std::filesystem;
@@ -2194,8 +2222,7 @@ inline bool scan(
       - Updates our bucket to match the changes.
       - Calls `send_event` when changes happen.
       - Returns false if the directory cannot be scanned. */
-  auto const& scan_directory =
-    [&](std::filesystem::path const& dir) -> bool
+  auto const& scan_directory = [&](std::filesystem::path const& dir) -> bool
   {
     using namespace std::filesystem;
     if (is_directory(dir)) {
@@ -2211,9 +2238,7 @@ inline bool scan(
       return false;
   };
 
-  return scan_directory(path) ? true
-       : scan_file(path)      ? true
-                              : false;
+  return scan_directory(path) ? true : scan_file(path) ? true : false;
 };
 
 /*  If the bucket is empty, try to populate it.
@@ -2231,8 +2256,7 @@ inline bool tend_bucket(
         there is nothing to do here; we prune later. */
     auto dir_ec = std::error_code{};
     auto lwt_ec = std::error_code{};
-    if (! exists(path))
-      return false;
+    if (! exists(path)) return false;
     if (! is_directory(path))
       bucket[path] = last_write_time(path);
     else {
@@ -2269,13 +2293,14 @@ inline bool tend_bucket(
             and remove it from our bucket. */
         : [&]()
       {
-        send_event(event{
-          bucket_it->first,
-          event::effect_type::destroy,
-          is_regular_file(path) ? event::path_type::file
-          : is_directory(path)  ? event::path_type::dir
-          : is_symlink(path)    ? event::path_type::sym_link
-                                : event::path_type::other});
+        send_event(
+          event{
+            bucket_it->first,
+            event::effect_type::destroy,
+            is_regular_file(path) ? event::path_type::file
+            : is_directory(path)  ? event::path_type::dir
+            : is_symlink(path)    ? event::path_type::sym_link
+                                  : event::path_type::other});
         /*  bucket, erase it! */
         bucket_it = bucket.erase(bucket_it);
       }();
@@ -2407,8 +2432,8 @@ public:
 
   inline auto close() noexcept -> bool
   {
-    return this->living.release() != sb::state::error
-        && this->watching.valid() && this->watching.get();
+    return this->living.release() != sb::state::error && this->watching.valid()
+        && this->watching.get();
   };
 
   inline ~watch() noexcept { this->close(); }

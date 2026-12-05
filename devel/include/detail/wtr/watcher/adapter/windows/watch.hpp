@@ -6,6 +6,7 @@
 #include <chrono>
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <windows.h>
@@ -190,18 +191,18 @@ inline auto do_event_send(
           }
         }
         /*  For existing paths, check the filesystem and cache the result. */
-        try {
-          auto type = std::filesystem::is_directory(path_name)
-                      ? event::path_type::dir
-                      : event::path_type::file;
-          if (buf->Action == FILE_ACTION_ADDED || buf->Action == FILE_ACTION_MODIFIED
-              || buf->Action == FILE_ACTION_RENAMED_NEW_NAME) {
-            w.path_type_cache[path_key] = type;
-          }
-          return type;
-        } catch (...) {
-          return event::path_type::other;
+        std::error_code ec;
+        auto type = std::filesystem::is_directory(path_name, ec)
+                    ? event::path_type::dir
+                    : event::path_type::file;
+        if (ec) return event::path_type::other;
+        if (
+          buf->Action == FILE_ACTION_ADDED
+          || buf->Action == FILE_ACTION_MODIFIED
+          || buf->Action == FILE_ACTION_RENAMED_NEW_NAME) {
+          w.path_type_cache[path_key] = type;
         }
+        return type;
       }();
 
       if (buf->Action == FILE_ACTION_RENAMED_OLD_NAME) {
